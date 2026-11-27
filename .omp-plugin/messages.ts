@@ -74,7 +74,7 @@ export interface MutationMessageDetails {
 	toolCallId: string;
 	/** Assistant/start entry that owns this write, independent of append timing. */
 	sourceEntryId?: string;
-	/** Proven empty-file creation; zero line counts alone do not prove a change. */
+	/** Proven file creation; zero line counts alone do not prove a change. */
 	created?: true;
 	/**
 	 * Origin tool of the mutation: "write" (full-file write), "edit"
@@ -181,7 +181,7 @@ export function isMutationMessageDetails(
 		(details.created !== true ||
 			(details.toolName !== "write" && details.toolName !== "edit") ||
 			details.exact !== true ||
-			details.added !== 0 ||
+			(details.toolName === "edit" && details.added !== 0) ||
 			details.removed !== 0)
 	)
 		return false;

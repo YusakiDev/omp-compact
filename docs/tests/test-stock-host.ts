@@ -22,6 +22,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type {
 	ExtensionRender,
 	ExtensionTheme,
+	TranscriptBlock,
+	TranscriptPresentation,
 } from "@oh-my-pi/pi-coding-agent";
 import type { JSXNode, Signal, UiNode } from "@oh-my-pi/pi-tui";
 import type { Theme } from "@oh-my-pi/pi-tui/theme/contract";
@@ -56,6 +58,7 @@ export interface ExecRunHandle {
 export interface StockTranscript extends Renderable {
 	readonly length: number;
 	setPresenters(presenters: readonly never[]): void;
+	presentationOf(block: TranscriptBlock): TranscriptPresentation;
 	refresh(ids?: readonly string[]): void;
 	clear(): void;
 	setExpanded(expanded: boolean): void;
@@ -289,7 +292,7 @@ export async function loadStockHost(): Promise<Omit<HostModules, "plugin">> {
 		) => {
 			setPresenters(presenters: readonly never[]): void;
 			refreshPresentation(ids?: readonly string[]): void;
-			presentationOf(block: unknown): unknown;
+			presentationOf(block: unknown): TranscriptPresentation;
 			presentToolCall(spec: {
 				id: string;
 				name: string;
@@ -454,6 +457,7 @@ export async function loadStockHost(): Promise<Omit<HostModules, "plugin">> {
 				return transcript.nodes().length;
 			},
 			setPresenters: (presenters) => presenter.setPresenters(presenters),
+			presentationOf: (block) => presenter.presentationOf(block),
 			refresh: (ids) => presenter.refreshPresentation(ids),
 			clear: () => transcript.clear(),
 			setExpanded: (value) => expanded.set(value),

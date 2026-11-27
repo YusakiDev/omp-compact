@@ -13,8 +13,16 @@ import type {
 	TranscriptBlock,
 	TranscriptPresentation,
 } from "@oh-my-pi/pi-coding-agent";
+import type { TspSpan } from "@oh-my-pi/pi-wire";
 
+import { truncateCodePoints } from "./compact";
 import type { ToolDisplay } from "./config";
+import {
+	sanitizeOneLine,
+	stripAnsi,
+	stripRejectedControls,
+} from "./display-control";
+import { displayPathValue } from "./display-path";
 import {
 	advisorNoteViews,
 	injectRuleViews,
@@ -112,6 +120,46 @@ function compactAnswer(rows: readonly string[]): TranscriptPresentation {
 			rows: rest.map(nativeText),
 		},
 	};
+}
+
+const WRITE_PREVIEW_LINES = 6;
+const WRITE_PREVIEW_COLUMNS = 220;
+
+function writePreviewRows(args: unknown): string[] {
+	const text = (args as { content?: unknown } | undefined)?.content;
+	if (typeof text !== "string") return [];
+	const rows: string[] = [];
+	let start = 0;
+	while (start < text.length && rows.length < WRITE_PREVIEW_LINES) {
+		const newline = text.indexOf("\n", start);
+		const end = newline === -1 ? text.length : newline;
+		const line = stripRejectedControls(stripAnsi(text.slice(start, end)))
+			.replaceAll("\r", "")
+			.replaceAll("\t", "    ");
+		const clipped = truncateCodePoints(line, WRITE_PREVIEW_COLUMNS);
+		rows.push(clipped === line ? line : `${clipped}…`);
+		start = end + 1;
+	}
+	if (start < text.length) rows.push("… (Ctrl+O to expand)");
+	return rows;
+}
+
+function verifiedWritePreview(
+	call: CallRecord,
+	args: unknown,
+): TranscriptPresentation {
+	const entry = call.mutations.find(
+		(mutation) => mutation.toolName === "write",
+	);
+	if (!entry?.exact) return "full";
+	const path = sanitizeOneLine(displayPathValue(entry.path, call.run.paths));
+	const verb =
+		"created" in entry && entry.created === true ? "Created" : "Wrote";
+	const label: TspSpan[] = [{ t: `${verb} ${path}` }];
+	if (entry.added) label.push({ t: " " }, { t: `+${entry.added}`, s: "ins" });
+	if (entry.removed)
+		label.push({ t: " " }, { t: `-${entry.removed}`, s: "del" });
+	return { compact: { label, rows: writePreviewRows(args) } };
 }
 
 /**
@@ -369,11 +417,20 @@ export class TranscriptPresenterState {
 		const theme = this.#deps.theme();
 		if (!theme) return undefined;
 		const decision = this.#decide(call, block.toolName);
-		if (decision.kind === "native") return "full";
+		if (decision.kind === "native") {
+			return block.toolName === "write" &&
+				keepsLiveMutationPreview(call) &&
+				displayOf(call, block.toolName) !== "open"
+				? verifiedWritePreview(call, block.args)
+				: "full";
+		}
 		if (decision.kind === "host-compact") return "compact";
 		const run = call.run;
 		if (run.phase === "working") {
-			const label = this.#deps.liveActivity.label(call, this.#deps.nativeView());
+			const label = this.#deps.liveActivity.label(
+				call,
+				this.#deps.nativeView(),
+			);
 			if (label === null) return "hidden";
 			if (label !== undefined) return compactAnswer([label]);
 		}

@@ -1539,6 +1539,7 @@ describe("write audit for brand-new files", () => {
 					added: 1,
 					removed: 0,
 					exact: true,
+					created: true,
 				},
 			]);
 		} finally {
@@ -1574,6 +1575,7 @@ describe("write audit for brand-new files", () => {
 					added: 3,
 					removed: 0,
 					exact: true,
+					created: true,
 				},
 			]);
 		} finally {
@@ -1616,6 +1618,7 @@ describe("write audit for brand-new files", () => {
 					added: 1,
 					removed: 0,
 					exact: true,
+					created: true,
 				},
 			]);
 		} finally {
@@ -1777,6 +1780,7 @@ describe("write audit pre-image confinement", () => {
 					path: absolute,
 					added: 2,
 					removed: 0,
+					created: true,
 					exact: true,
 				},
 			]);
@@ -1945,6 +1949,7 @@ describe("write audit pre-image confinement", () => {
 					path: "link.ts",
 					added: 3,
 					removed: 0,
+					created: true,
 					exact: true,
 				},
 			]);

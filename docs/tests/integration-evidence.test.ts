@@ -10,6 +10,8 @@ import { join } from "node:path";
 
 import { MUTATION_MESSAGE_TYPE } from "../../.omp-plugin/messages";
 import {
+	addBlock,
+	assistant,
 	beginRun,
 	boot,
 	type BootedPlugin,
@@ -83,28 +85,70 @@ const commit = (hash: string, subject: string) =>
 	textResult(`[main ${hash}] ${subject}\n 1 file changed, 1 insertion(+)`);
 
 stockDescribe("evidence after the answer", () => {
-	test("a write keeps its native preview; routine calls go", async () => {
+	test("a verified creation shows a signed count and a short preview", async () => {
 		const cwd = workspace();
+		const path = join(cwd, "notes.txt");
+		const content = "preview-first\nb\nc\nd\ne\nf\ng\nh\npreview-last\n";
 		const booted = await boot("live", { cwd });
 		await beginRun(booted);
 		await runTool(booted, "g1", "grep", { pattern: "needle" });
-		await write(
-			booted,
-			"w1",
-			join(cwd, "notes.txt"),
-			"preview-first\nb\nc\nd\ne\nf\ng\nh\npreview-last\n",
-		);
+		await write(booted, "w1", path, content);
 		await endRun(booted);
 		const text = rows(booted);
-		expect(text).toContain("notes.txt");
+		expect(text).toContain("Created notes.txt +9");
 		expect(text).toContain("preview-first");
 		expect(text).not.toContain("preview-last");
 		expect(text).not.toContain("grep: needle");
 		expect(
-			booted.appendedEntries.find(
-				(e) => e.customType === MUTATION_MESSAGE_TYPE,
-			)?.data,
-		).toMatchObject({ added: 9, removed: 0, exact: true });
+			booted.appendedEntries.find((e) => e.customType === MUTATION_MESSAGE_TYPE)
+				?.data,
+		).toMatchObject({ added: 9, removed: 0, exact: true, created: true });
+		const reopened = await boot("live", {
+			cwd,
+			branch: [
+				...booted.branch,
+				...booted.appendedEntries.map((entry) => ({
+					...entry,
+					type: "custom",
+				})),
+				{ type: "message", id: "answer", message: assistant("done") },
+			],
+		});
+		const restored = addBlock(reopened, "w1", "write", { path, content });
+		restored.updateResult(wrote(path));
+		expect(rows(reopened)).toContain("Created notes.txt +9");
+	});
+
+	test("overwriting a file shows additions and removals in diff colors", async () => {
+		const cwd = workspace();
+		const path = join(cwd, "existing.txt");
+		const content = "new\nextra\nkeep\n";
+		writeFileSync(path, "old\nkeep\n");
+		const booted = await boot("live", { cwd });
+		await beginRun(booted);
+		await write(booted, "w1", path, content);
+		await endRun(booted);
+
+		const text = rows(booted);
+		expect(text).toContain("Wrote existing.txt +2 -1");
+		expect(text).toContain("extra");
+		expect(
+			booted.transcript.presentationOf({
+				type: "toolCall",
+				id: "w1",
+				toolName: "write",
+				args: { path, content },
+				isError: false,
+				isPartial: false,
+			}),
+		).toMatchObject({
+			compact: {
+				label: expect.arrayContaining([
+					{ t: "+2", s: "ins" },
+					{ t: "-1", s: "del" },
+				]),
+			},
+		});
 	});
 
 	test("evidence that lands after the call ended still reaches its row", async () => {
@@ -173,7 +217,7 @@ stockDescribe("evidence after the answer", () => {
 		await beginRun(booted);
 		await write(booted, "w1", join(cwd, ".gitkeep"), "");
 		await endRun(booted);
-		expect(rows(booted)).toContain(".gitkeep");
+		expect(rows(booted)).toContain("Created .gitkeep");
 	});
 
 	test("an abort keeps the write row with its counts", async () => {

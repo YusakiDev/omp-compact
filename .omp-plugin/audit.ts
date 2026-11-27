@@ -537,7 +537,10 @@ function completeTextCandidate(
 		? { added: middle.afterLines, removed: middle.beforeLines }
 		: exactLineChanges(candidate.before, after);
 	if (!candidate.created && added === 0 && removed === 0) return undefined;
-	const entry: MutationMessageDetails = {
+	const created =
+		candidate.created &&
+		(candidate.toolName === "write" || (added === 0 && removed === 0));
+	return {
 		version: 1,
 		toolCallId: candidate.toolCallId,
 		toolName: candidate.toolName,
@@ -545,9 +548,8 @@ function completeTextCandidate(
 		added,
 		removed,
 		exact: true,
+		...(created ? { created: true } : {}),
 	};
-	if (candidate.created && added === 0 && removed === 0) entry.created = true;
-	return entry;
 }
 
 export interface EditCapture {

@@ -3,6 +3,13 @@
 Простыми словами — что менялось для человека, который работает в OMP с этим плагином.
 
 ---
+## 3.1.1
+
+- В режиме `live` новые файлы помечаются `Created`, а подтверждённые записи показывают цветные `+N` и `-N` рядом с коротким превью.
+- Live mode labels verified new files `Created` and shows colored addition and removal counts beside a short write preview.
+- Colors require OMP's [compact tool styling fix](https://github.com/can1357/oh-my-pi/commit/a458ea9d9e92); OMP 19.2.0 and 19.2.1 show the counts in plain text.
+
+---
 ## 3.1.0
 
 - В режиме `live` последовательные чтения и поиски группируются, а подтверждённые записи и правки после ответа показывают встроенные превью OMP.
