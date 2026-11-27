@@ -23,6 +23,7 @@ import {
 	stripRejectedControls,
 } from "./display-control";
 import { displayPathValue } from "./display-path";
+import { verifiedEditPreview } from "./edit-preview";
 import {
 	advisorNoteViews,
 	injectRuleViews,
@@ -422,11 +423,16 @@ export class TranscriptPresenterState {
 		if (!theme) return undefined;
 		const decision = this.#decide(call, block.toolName);
 		if (decision.kind === "native") {
-			return block.toolName === "write" &&
-				keepsLiveMutationPreview(call) &&
-				displayOf(call, block.toolName) !== "open"
-				? verifiedWritePreview(call, block.args)
-				: "full";
+			if (
+				!keepsLiveMutationPreview(call) ||
+				displayOf(call, block.toolName) === "open"
+			)
+				return "full";
+			if (block.toolName === "write")
+				return verifiedWritePreview(call, block.args);
+			if (!block.isError)
+				return verifiedEditPreview(call, block.result) ?? "full";
+			return "full";
 		}
 		if (decision.kind === "host-compact") return "compact";
 		const run = call.run;

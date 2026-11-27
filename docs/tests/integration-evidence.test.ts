@@ -194,7 +194,7 @@ stockDescribe("evidence after the answer", () => {
 		expect(rows(booted)).toMatch(/\by\b/);
 	});
 
-	test("an edit keeps its native diff without swallowing the commit summary", async () => {
+	test("collapsed edits keep six numbered diff rows without tab marks", async () => {
 		const cwd = workspace();
 		const booted = await boot("live", { cwd });
 		await beginRun(booted);
@@ -206,7 +206,15 @@ stockDescribe("evidence after the answer", () => {
 			commit("abc1234", "change"),
 		);
 		const path = join(cwd, "a.ts");
-		const diff = "@@ -1 +1 @@\n-const value = 1;\n+const value = 2;\n";
+		const diff = [
+			" 10|context",
+			"-11|\t\tconst value = 1;",
+			"+11|\t\tconst value = 2;",
+			"+12|\t\tfirst addition",
+			"+13|second addition",
+			"+14|last visible",
+			"+15|only expanded",
+		].join("\n");
 		const block = await startTool(booted, "e1", "edit", { path });
 		await endTool(booted, block, "e1", "edit", {
 			...textResult("ok"),
@@ -219,9 +227,32 @@ stockDescribe("evidence after the answer", () => {
 		});
 		await endRun(booted);
 		const text = rows(booted);
-		expect(text).toContain("const value = 1;");
-		expect(text).toContain("const value = 2;");
+		expect(text).toContain("-11 │         const value = 1;");
+		expect(text).toContain("+11 │         const value = 2;");
+		expect(text).toContain("+14 │ last visible");
+		expect(text).not.toContain("only expanded");
+		expect(text).not.toContain("→");
+		expect(
+			booted.transcript.presentationOf({
+				type: "toolCall",
+				id: "e1",
+				toolName: "edit",
+				args: { path },
+				result: { content: [], details: { path, op: "update", diff } },
+				isPartial: false,
+				isError: false,
+			}),
+		).toMatchObject({
+			compact: {
+				rows: expect.arrayContaining([
+					expect.arrayContaining([{ t: "        const value = 1;", s: "del" }]),
+					expect.arrayContaining([{ t: "        const value = 2;", s: "ins" }]),
+				]),
+			},
+		});
 		expect(text.match(/abc1234/g)).toHaveLength(1);
+		block.setExpanded(true);
+		expect(rows(booted)).toContain("only expanded");
 	});
 
 	test("a write that changed nothing leaves no row", async () => {
