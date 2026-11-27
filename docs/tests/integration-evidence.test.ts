@@ -176,7 +176,7 @@ stockDescribe("evidence after the answer", () => {
 		});
 	});
 
-	test("evidence that lands after the call ended still reaches its row", async () => {
+	test("a write preview appears after verification, before the final answer", async () => {
 		const cwd = workspace();
 		const path = join(cwd, "late.txt");
 		const booted = await boot("live", { cwd });
@@ -184,14 +184,19 @@ stockDescribe("evidence after the answer", () => {
 		const args = { path, content: "x\ny\n" };
 		issueWrite(booted, "w1", args);
 		const block = await startTool(booted, "w1", "write", args);
+		expect(rows(booted)).toContain("late.txt");
+		expect(rows(booted)).not.toContain("1 │ x");
 		writeFileSync(path, args.content);
 		await endTool(booted, block, "w1", "write", wrote(path));
 		// The audit reads the file after the end event, so the row first draws
 		// without counts; a continuation's agent_end waits for the audit.
 		await continueRun(booted);
-		expect(rows(booted)).toContain("+2");
+		const working = rows(booted);
+		expect(working).toContain("Created late.txt +2");
+		expect(working).toContain("1 │ x");
+		expect(working).toContain("2 │ y");
 		await endRun(booted);
-		expect(rows(booted)).toMatch(/\by\b/);
+		expect(rows(booted)).toBe(working);
 	});
 
 	test("collapsed edits keep six numbered diff rows without tab marks", async () => {
@@ -216,6 +221,8 @@ stockDescribe("evidence after the answer", () => {
 			"+15|only expanded",
 		].join("\n");
 		const block = await startTool(booted, "e1", "edit", { path });
+		expect(rows(booted)).toContain("a.ts");
+		expect(rows(booted)).not.toContain("const value");
 		await endTool(booted, block, "e1", "edit", {
 			...textResult("ok"),
 			details: {
@@ -225,6 +232,10 @@ stockDescribe("evidence after the answer", () => {
 				perFileResults: [{ path, op: "update", diff }],
 			},
 		});
+		const working = rows(booted);
+		expect(working).toContain("-11 │         const value = 1;");
+		expect(working).toContain("+14 │ last visible");
+		expect(working).not.toContain("only expanded");
 		await endRun(booted);
 		const text = rows(booted);
 		expect(text).toContain("-11 │         const value = 1;");

@@ -35,6 +35,7 @@ import {
 import type { LiveActivityGroups } from "./live-activity";
 import type { RunModeSnapshot } from "./mode-policy";
 import { nativeText } from "./native-text";
+import { objectRecord } from "./object-record";
 import {
 	decideBackgroundCompletionRender,
 	decideToolRender,
@@ -111,42 +112,68 @@ const LEADING_BULLET = /^((?:\x1b\[[0-9;:]*m)*)•((?:\x1b\[[0-9;:]*m)*) /;
  * Rows as omp's compact answer: the first row replaces omp's one-row
  * summary, the rest go below it. Nothing to show is `hidden`.
  */
-function compactAnswer(rows: readonly string[]): TranscriptPresentation {
+function compactAnswer(
+	rows: readonly string[],
+	preview?: readonly TspText[],
+): TranscriptPresentation {
 	const [first, ...rest] = rows;
 	if (first === undefined) return "hidden";
+	const body = rest.map(nativeText);
+	if (preview) for (const row of preview) body.push(row);
 	// Rows keep their own bullets: omp only indents them.
 	return {
 		compact: {
 			label: nativeText(first.replace(LEADING_BULLET, "$1$2")),
-			rows: rest.map(nativeText),
+			rows: body,
 		},
 	};
 }
 
-const WRITE_PREVIEW_LINES = 6;
-const WRITE_PREVIEW_COLUMNS = 220;
+const PREVIEW_LINES = 6;
+const PREVIEW_COLUMNS = 220;
 
-function writePreviewRows(args: unknown, created: boolean): TspText[] {
-	const text = (args as { content?: unknown } | undefined)?.content;
+function textPreviewRows(
+	text: unknown,
+	numbering?: "plain" | "ins",
+): TspText[] {
 	if (typeof text !== "string") return [];
 	const rows: TspText[] = [];
 	let start = 0;
-	while (start < text.length && rows.length < WRITE_PREVIEW_LINES) {
+	while (start < text.length && rows.length < PREVIEW_LINES) {
 		const newline = text.indexOf("\n", start);
 		const end = newline === -1 ? text.length : newline;
 		const line = stripRejectedControls(stripAnsi(text.slice(start, end)))
 			.replaceAll("\r", "")
 			.replaceAll("\t", "    ");
-		const clipped = truncateCodePoints(line, WRITE_PREVIEW_COLUMNS);
+		const clipped = truncateCodePoints(line, PREVIEW_COLUMNS);
 		const body = clipped === line ? line : `${clipped}…`;
-		rows.push([
-			{ t: `${rows.length + 1} │ `, s: "dim" },
-			created ? { t: body, s: "ins" } : { t: body },
-		]);
+		rows.push(
+			numbering
+				? [
+						{ t: `${rows.length + 1} │ `, s: "dim" },
+						numbering === "ins" ? { t: body, s: "ins" } : { t: body },
+					]
+				: body,
+		);
 		start = end + 1;
 	}
 	if (start < text.length) rows.push("… (Ctrl+O to expand)");
 	return rows;
+}
+
+function toolOutputPreview(block: ToolCallBlock): TspText[] | undefined {
+	const result = block.result;
+	if (!result) return undefined;
+	if (block.toolName === "read" && !block.isError) {
+		const details = objectRecord(result.details);
+		const display = objectRecord(details.displayContent).text;
+		if (typeof display === "string") return textPreviewRows(display);
+	} else if (block.toolName !== "bash") return undefined;
+	for (const part of result.content) {
+		const text = objectRecord(part).text;
+		if (typeof text === "string" && text.length) return textPreviewRows(text);
+	}
+	return undefined;
 }
 
 function verifiedWritePreview(
@@ -164,7 +191,15 @@ function verifiedWritePreview(
 	if (entry.added) label.push({ t: " " }, { t: `+${entry.added}`, s: "ins" });
 	if (entry.removed)
 		label.push({ t: " " }, { t: `-${entry.removed}`, s: "del" });
-	return { compact: { label, rows: writePreviewRows(args, created) } };
+	return {
+		compact: {
+			label,
+			rows: textPreviewRows(
+				objectRecord(args).content,
+				created ? "ins" : "plain",
+			),
+		},
+	};
 }
 
 /**
@@ -421,28 +456,38 @@ export class TranscriptPresenterState {
 		if (!call?.run.mode.enabled) return undefined;
 		const theme = this.#deps.theme();
 		if (!theme) return undefined;
-		const decision = this.#decide(call, block.toolName);
-		if (decision.kind === "native") {
-			if (
-				!keepsLiveMutationPreview(call) ||
-				displayOf(call, block.toolName) === "open"
-			)
-				return "full";
+		const run = call.run;
+		const settledLive =
+			run.mode.mode === "live" &&
+			run.phase === "working" &&
+			!block.isPartial &&
+			call.settledAt !== undefined;
+		if (
+			(keepsLiveMutationPreview(call) ||
+				(settledLive &&
+					call.mutations.some(
+						(entry) => entry.toolName === "write" || entry.toolName === "edit",
+					))) &&
+			displayOf(call, block.toolName) !== "open"
+		) {
 			if (block.toolName === "write")
 				return verifiedWritePreview(call, block.args);
-			if (!block.isError)
-				return verifiedEditPreview(call, block.result) ?? "full";
-			return "full";
+			if (!block.isError) {
+				const preview = verifiedEditPreview(call, block.result);
+				if (preview !== undefined) return preview;
+			}
 		}
+		const decision = this.#decide(call, block.toolName);
+		if (decision.kind === "native") return "full";
 		if (decision.kind === "host-compact") return "compact";
-		const run = call.run;
+		const output = settledLive ? toolOutputPreview(block) : undefined;
 		if (run.phase === "working") {
 			const label = this.#deps.liveActivity.label(
 				call,
 				this.#deps.nativeView(),
 			);
 			if (label === null) return "hidden";
-			if (label !== undefined) return compactAnswer([label]);
+			if (label !== undefined) return compactAnswer([label], output);
 		}
 		// omp's card is titled by the tool's label, which is its name.
 		const head = this.#head(block.toolName);
@@ -497,9 +542,9 @@ export class TranscriptPresenterState {
 			run.paths,
 			head,
 		);
-		return this.#stockHeadSuffices(call, shown, rows, run)
+		return !output?.length && this.#stockHeadSuffices(call, shown, rows, run)
 			? "compact"
-			: compactAnswer(rows);
+			: compactAnswer(rows, output);
 	}
 
 	/**

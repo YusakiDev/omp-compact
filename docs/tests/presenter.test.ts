@@ -118,7 +118,14 @@ stockDescribe("presenter", () => {
 			},
 		});
 		const group = booted.transcript.presentReadGroup();
-		const result = { content: [{ type: "text", text: "file body" }] };
+		const result = {
+			content: [{ type: "text", text: "model-only read output" }],
+			details: {
+				displayContent: {
+					text: "read-preview-start\n2\n3\n4\n5\n6\nread-preview-tail\n",
+				},
+			},
+		};
 		for (const call of calls.slice(0, 3)) {
 			group.updateArgs(call.arguments, call.id);
 			await dispatch(booted, {
@@ -142,11 +149,34 @@ stockDescribe("presenter", () => {
 		expect(rows(booted)).toMatch(/Read 2 files.*a\.ts, b\.ts/i);
 		expect(rows(booted)).toMatch(/read c\.ts/i);
 		expect(rows(booted)).toMatch(/2 searches.*lookup.*\*\/\*\.ts/i);
+		const working = rows(booted);
+		expect(working.match(/read-preview-start/g)).toHaveLength(2);
+		expect(working).not.toContain("read-preview-tail");
+		expect(working).not.toContain("model-only read output");
 		booted.transcript.setExpanded(true);
 		expect(rows(booted)).toContain("/tmp/b.ts");
 		booted.transcript.setExpanded(false);
 		await answer(booted);
 		expect(rows(booted)).not.toMatch(/a\.ts|b\.ts|c\.ts|lookup/);
+		expect(rows(booted)).not.toContain("read-preview-start");
+	});
+
+	test("live shows short Bash output only while the run is active", async () => {
+		const booted = await boot("live");
+		await dispatch(booted, { type: "agent_start" });
+		await runTool(
+			booted,
+			"b1",
+			"bash",
+			{ command: "bun check" },
+			"\x1b[32mbash-output-start\x1b[39m\n2\n3\n4\n5\n6\nbash-output-tail\n",
+		);
+		const working = rows(booted);
+		expect(working).toContain("bun check");
+		expect(working).toContain("bash-output-start");
+		expect(working).not.toContain("bash-output-tail");
+		await answer(booted);
+		expect(rows(booted)).not.toContain("bash-output-start");
 	});
 
 	test("compact keeps the rows; clear never shows them", async () => {

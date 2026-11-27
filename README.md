@@ -104,12 +104,14 @@ Choose a mode in `/compact-settings`. The selected mode is fixed for the current
 | Mode | While OMP is working | After a successful answer | Best for |
 | --- | --- | --- | --- |
 | `compact` | All supported actions appear as short lines | The entire compact log remains | Keeping a complete action history without large native cards |
-| `live` — default | Consecutive reads and searches in one response group once they finish; other actions stay as short lines | Verified writes and edits keep short numbered previews and colored change counts; Git summary and statistics remain; routine calls are hidden | Following the work without keeping every tool row |
+| `live` — default | Consecutive reads and searches group once they finish. Completed Write, Edit, Read, and Bash calls show short previews | File-change previews, Git summary, and statistics remain; routine calls are hidden | Following the work without keeping every tool row |
 | `clear` | Ordinary tool lines are hidden | The answer, the line with hashes for created commits, and, if enabled, statistics remain | The quietest possible interface |
 
 Write previews have line numbers; verified new-file content is green. Overwrites show their content without per-line diff colors. Stock OMP 19.2.0 and 19.2.1 display the preview and counts without color; colors need an OMP build with the [compact tool styling fix](https://github.com/can1357/oh-my-pi/commit/a458ea9d9e92).
 
 Collapsed edit previews show up to six numbered diff rows, with tabs rendered as spaces. Expand for the full native diff.
+
+During a run, Read and Bash show up to six output lines. A group of reads shows a preview of its first result. In-flight calls stay on one line.
 
 A tool the plugin has no rule for gets OMP's own one-line summary in every mode, so a new tool is never hidden without a description. Interactive tools such as `ask` keep their full card. `wait` and `todo` show live state, so in `compact` and `live` the newest call keeps its full card while the agent works; older calls become rows, because their cards would only show a frozen copy. A `/skill:` prompt keeps its card in `compact` and `live` until its run ends, then becomes one row. A `task` row names its agents and stays after the answer. A block you expand, with `Ctrl+O` or its own toggle in Tern, always shows OMP's full card, including a call the plugin hid and tools whose rows used to stay compact when expanded.
 
