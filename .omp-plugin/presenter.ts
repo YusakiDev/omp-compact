@@ -161,14 +161,13 @@ function textPreviewRows(
 	return rows;
 }
 
-function toolOutputPreview(block: ToolCallBlock): TspText[] | undefined {
+function readOutputPreview(block: ToolCallBlock): TspText[] | undefined {
 	const result = block.result;
-	if (!result) return undefined;
-	if (block.toolName === "read" && !block.isError) {
-		const details = objectRecord(result.details);
-		const display = objectRecord(details.displayContent).text;
-		if (typeof display === "string") return textPreviewRows(display);
-	} else if (block.toolName !== "bash") return undefined;
+	if (block.toolName !== "read" || block.isError || !result) return undefined;
+	const display = objectRecord(
+		objectRecord(result.details).displayContent,
+	).text;
+	if (typeof display === "string") return textPreviewRows(display);
 	for (const part of result.content) {
 		const text = objectRecord(part).text;
 		if (typeof text === "string" && text.length) return textPreviewRows(text);
@@ -480,7 +479,7 @@ export class TranscriptPresenterState {
 		const decision = this.#decide(call, block.toolName);
 		if (decision.kind === "native") return "full";
 		if (decision.kind === "host-compact") return "compact";
-		const output = settledLive ? toolOutputPreview(block) : undefined;
+		const output = settledLive ? readOutputPreview(block) : undefined;
 		if (run.phase === "working") {
 			const label = this.#deps.liveActivity.label(
 				call,

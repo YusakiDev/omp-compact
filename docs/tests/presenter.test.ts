@@ -161,7 +161,7 @@ stockDescribe("presenter", () => {
 		expect(rows(booted)).not.toContain("read-preview-start");
 	});
 
-	test("live shows short Bash output only while the run is active", async () => {
+	test("live keeps a completed Bash command on one line unless expanded", async () => {
 		const booted = await boot("live");
 		await dispatch(booted, { type: "agent_start" });
 		await runTool(
@@ -169,12 +169,13 @@ stockDescribe("presenter", () => {
 			"b1",
 			"bash",
 			{ command: "bun check" },
-			"\x1b[32mbash-output-start\x1b[39m\n2\n3\n4\n5\n6\nbash-output-tail\n",
+			"bash-output-start\nbash-output-tail\n",
 		);
 		const working = rows(booted);
-		expect(working).toContain("bun check");
-		expect(working).toContain("bash-output-start");
-		expect(working).not.toContain("bash-output-tail");
+		expect(working).toBe("• bash: bun check");
+		booted.transcript.setExpanded(true);
+		expect(rows(booted)).toContain("bash-output-start");
+		booted.transcript.setExpanded(false);
 		await answer(booted);
 		expect(rows(booted)).not.toContain("bash-output-start");
 	});
