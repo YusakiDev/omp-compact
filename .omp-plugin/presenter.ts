@@ -13,7 +13,7 @@ import type {
 	TranscriptBlock,
 	TranscriptPresentation,
 } from "@oh-my-pi/pi-coding-agent";
-import type { TspSpan } from "@oh-my-pi/pi-wire";
+import type { TspSpan, TspText } from "@oh-my-pi/pi-wire";
 
 import { truncateCodePoints } from "./compact";
 import type { ToolDisplay } from "./config";
@@ -125,10 +125,10 @@ function compactAnswer(rows: readonly string[]): TranscriptPresentation {
 const WRITE_PREVIEW_LINES = 6;
 const WRITE_PREVIEW_COLUMNS = 220;
 
-function writePreviewRows(args: unknown): string[] {
+function writePreviewRows(args: unknown, created: boolean): TspText[] {
 	const text = (args as { content?: unknown } | undefined)?.content;
 	if (typeof text !== "string") return [];
-	const rows: string[] = [];
+	const rows: TspText[] = [];
 	let start = 0;
 	while (start < text.length && rows.length < WRITE_PREVIEW_LINES) {
 		const newline = text.indexOf("\n", start);
@@ -137,7 +137,11 @@ function writePreviewRows(args: unknown): string[] {
 			.replaceAll("\r", "")
 			.replaceAll("\t", "    ");
 		const clipped = truncateCodePoints(line, WRITE_PREVIEW_COLUMNS);
-		rows.push(clipped === line ? line : `${clipped}…`);
+		const body = clipped === line ? line : `${clipped}…`;
+		rows.push([
+			{ t: `${rows.length + 1} │ `, s: "dim" },
+			created ? { t: body, s: "ins" } : { t: body },
+		]);
 		start = end + 1;
 	}
 	if (start < text.length) rows.push("… (Ctrl+O to expand)");
@@ -153,13 +157,13 @@ function verifiedWritePreview(
 	);
 	if (!entry?.exact) return "full";
 	const path = sanitizeOneLine(displayPathValue(entry.path, call.run.paths));
-	const verb =
-		"created" in entry && entry.created === true ? "Created" : "Wrote";
+	const created = "created" in entry && entry.created === true;
+	const verb = created ? "Created" : "Wrote";
 	const label: TspSpan[] = [{ t: `${verb} ${path}` }];
 	if (entry.added) label.push({ t: " " }, { t: `+${entry.added}`, s: "ins" });
 	if (entry.removed)
 		label.push({ t: " " }, { t: `-${entry.removed}`, s: "del" });
-	return { compact: { label, rows: writePreviewRows(args) } };
+	return { compact: { label, rows: writePreviewRows(args, created) } };
 }
 
 /**

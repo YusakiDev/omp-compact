@@ -96,7 +96,28 @@ stockDescribe("evidence after the answer", () => {
 		await endRun(booted);
 		const text = rows(booted);
 		expect(text).toContain("Created notes.txt +9");
-		expect(text).toContain("preview-first");
+		expect(text).toContain("1 │ preview-first");
+		expect(text).toContain("6 │ f");
+		expect(text).not.toContain("7 │");
+		expect(
+			booted.transcript.presentationOf({
+				type: "toolCall",
+				id: "w1",
+				toolName: "write",
+				args: { path, content },
+				isError: false,
+				isPartial: false,
+			}),
+		).toMatchObject({
+			compact: {
+				rows: expect.arrayContaining([
+					[
+						{ t: "1 │ ", s: "dim" },
+						{ t: "preview-first", s: "ins" },
+					],
+				]),
+			},
+		});
 		expect(text).not.toContain("preview-last");
 		expect(text).not.toContain("grep: needle");
 		expect(
@@ -131,7 +152,8 @@ stockDescribe("evidence after the answer", () => {
 
 		const text = rows(booted);
 		expect(text).toContain("Wrote existing.txt +2 -1");
-		expect(text).toContain("extra");
+		expect(text).toContain("2 │ extra");
+		expect(text).toContain("3 │ keep");
 		expect(
 			booted.transcript.presentationOf({
 				type: "toolCall",
@@ -146,6 +168,9 @@ stockDescribe("evidence after the answer", () => {
 				label: expect.arrayContaining([
 					{ t: "+2", s: "ins" },
 					{ t: "-1", s: "del" },
+				]),
+				rows: expect.arrayContaining([
+					[{ t: "3 │ ", s: "dim" }, { t: "keep" }],
 				]),
 			},
 		});
