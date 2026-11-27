@@ -83,22 +83,28 @@ const commit = (hash: string, subject: string) =>
 	textResult(`[main ${hash}] ${subject}\n 1 file changed, 1 insertion(+)`);
 
 stockDescribe("evidence after the answer", () => {
-	test("a write keeps its row with exact line counts; routine calls go", async () => {
+	test("a write keeps its native preview; routine calls go", async () => {
 		const cwd = workspace();
 		const booted = await boot("live", { cwd });
 		await beginRun(booted);
 		await runTool(booted, "g1", "grep", { pattern: "needle" });
-		await write(booted, "w1", join(cwd, "notes.txt"), "a\nb\nc\n");
+		await write(
+			booted,
+			"w1",
+			join(cwd, "notes.txt"),
+			"preview-first\nb\nc\nd\ne\nf\ng\nh\npreview-last\n",
+		);
 		await endRun(booted);
 		const text = rows(booted);
 		expect(text).toContain("notes.txt");
-		expect(text).toContain("+3");
+		expect(text).toContain("preview-first");
+		expect(text).not.toContain("preview-last");
 		expect(text).not.toContain("grep: needle");
 		expect(
-			booted.appendedEntries.filter(
+			booted.appendedEntries.find(
 				(e) => e.customType === MUTATION_MESSAGE_TYPE,
-			),
-		).toHaveLength(1);
+			)?.data,
+		).toMatchObject({ added: 9, removed: 0, exact: true });
 	});
 
 	test("evidence that lands after the call ended still reaches its row", async () => {
@@ -116,7 +122,37 @@ stockDescribe("evidence after the answer", () => {
 		await continueRun(booted);
 		expect(rows(booted)).toContain("+2");
 		await endRun(booted);
-		expect(rows(booted)).toContain("+2");
+		expect(rows(booted)).toMatch(/\by\b/);
+	});
+
+	test("an edit keeps its native diff without swallowing the commit summary", async () => {
+		const cwd = workspace();
+		const booted = await boot("live", { cwd });
+		await beginRun(booted);
+		await runTool(
+			booted,
+			"g1",
+			"bash",
+			{ command: "git commit -m change" },
+			commit("abc1234", "change"),
+		);
+		const path = join(cwd, "a.ts");
+		const diff = "@@ -1 +1 @@\n-const value = 1;\n+const value = 2;\n";
+		const block = await startTool(booted, "e1", "edit", { path });
+		await endTool(booted, block, "e1", "edit", {
+			...textResult("ok"),
+			details: {
+				path,
+				op: "update",
+				diff,
+				perFileResults: [{ path, op: "update", diff }],
+			},
+		});
+		await endRun(booted);
+		const text = rows(booted);
+		expect(text).toContain("const value = 1;");
+		expect(text).toContain("const value = 2;");
+		expect(text.match(/abc1234/g)).toHaveLength(1);
 	});
 
 	test("a write that changed nothing leaves no row", async () => {

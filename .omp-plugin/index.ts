@@ -29,6 +29,7 @@ import {
 	disabledComponentsWarning,
 } from "./host-modules";
 import { IdleQueue } from "./idle-queue";
+import { LiveActivityGroups } from "./live-activity";
 import {
 	GIT_MESSAGE_TYPE,
 	type GitMessageDetails,
@@ -341,7 +342,9 @@ export default function ompCompact(pi: ExtensionAPI): void {
 		return settings.enabled && settings.compactAdvisorNotes;
 	}
 
+	const liveActivity = new LiveActivityGroups();
 	const presenter = new TranscriptPresenterState({
+		liveActivity,
 		ledger,
 		restore: () => {
 			restoreHistory();
@@ -555,6 +558,7 @@ export default function ompCompact(pi: ExtensionAPI): void {
 		// A run whose terminal `agent_end` never came was just finalized: its
 		// blocks, an open skill card among them, take their final view.
 		if (previous && previous !== run) {
+			liveActivity.forget(previous);
 			auditLifecycle.dispose();
 			refresh([...previous.calls.map((call) => call.id), ...previous.leaves]);
 		}
@@ -566,7 +570,11 @@ export default function ompCompact(pi: ExtensionAPI): void {
 	// count; an empty/all-zero usage object counts once.
 	listen("message_end", async (event) => {
 		const message = objectRecord(event.message);
-		if (message.role !== "assistant" || !hasAssistantUsage(message)) return;
+		if (message.role !== "assistant") return;
+		const run = ledger.active;
+		if (run && Array.isArray(message.content))
+			liveActivity.observe(run, message.content);
+		if (!hasAssistantUsage(message)) return;
 		runStats.observeAssistantMessage(message);
 	});
 
@@ -619,10 +627,13 @@ export default function ompCompact(pi: ExtensionAPI): void {
 	listen("tool_execution_end", async (event, context) => {
 		if (event.isError === true) runStats.recordToolError(event.toolCallId);
 		ledger.settleCall(event.toolCallId);
-		if (!ledger.call(event.toolCallId)?.run.mode.enabled) {
+		const call = ledger.call(event.toolCallId);
+		if (!call?.run.mode.enabled) {
 			auditLifecycle.discard(event.toolCallId);
 			return;
 		}
+		const grouped = liveActivity.settle(call, event.isError === true);
+		if (grouped) refresh(grouped);
 		const id = event.toolCallId;
 		// The end event carries no args, so only the static audit kind is
 		// known here; `endWrite`/`endSync` are no-ops without a start record.
@@ -702,6 +713,7 @@ export default function ompCompact(pi: ExtensionAPI): void {
 		const runAudit = auditLifecycle.snapshot();
 		const phase = classifyAgentEnd(event);
 		const run = ledger.endRun(event);
+		if (run) liveActivity.forget(run);
 		// RunStats: only a terminal answer produces the row; aborts/errors
 		// keep the diagnostic log, render no row, and discard their open
 		// aggregation. Continuations keep the run open.

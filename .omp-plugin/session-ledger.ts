@@ -104,6 +104,16 @@ export interface RunRecord {
 	projection?: GitProjection;
 }
 
+export function keepsLiveMutationPreview(call: CallRecord): boolean {
+	return (
+		call.run.mode.mode === "live" &&
+		call.run.phase === "filtered" &&
+		call.mutations.some(
+			(entry) => entry.toolName === "write" || entry.toolName === "edit",
+		)
+	);
+}
+
 export interface SessionLedgerOptions {
 	/** Settings for a run restored from history. */
 	restoredMode(): RunModeSnapshot;
@@ -417,12 +427,9 @@ export class SessionLedger {
 
 	/**
 	 * The terminal Git projection of a finished run: aggregate commit hashes
-	 * in call order and the last call carrying evidence, which draws the
-	 * summary row. A call drawn as omp's full card (`open`, or a tool such as
-	 * `ask` that always keeps it) has no row to append the summary to, so it
-	 * is never the anchor: the summary lands on the last evidence call that
-	 * draws rows, and a full card shows its own Git output. Computed once: a
-	 * finished run's evidence and its frozen settings do not change.
+	 * in call order and the last evidence call that draws compact rows.
+	 * A native card cannot carry the summary; an open Git card shows its own
+	 * output. Computed once: a finished run's evidence and settings are frozen.
 	 */
 	projection(run: RunRecord): GitProjection | undefined {
 		if (run.phase === "working") return undefined;
@@ -434,6 +441,7 @@ export class SessionLedger {
 			hashes.push(...commits);
 			if (
 				(call.mutations.length > 0 || commits.length > 0) &&
+				!keepsLiveMutationPreview(call) &&
 				effectiveToolDisplay(
 					toolDisplayKey(call.toolName, call.device),
 					run.mode.tools,

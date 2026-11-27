@@ -55,11 +55,11 @@ Example while OMP is working:
 • edit: src/theme.css +2|0
 ```
 
-After a successful answer, the default `live` mode keeps only useful history, with the run's statistics under the answer:
+After a successful answer, `live` mode keeps file previews, retained changes, the Git summary, and the run's statistics:
 
 ```text
-• write: src/app.ts +17|0
-• edit: src/theme.css +2|0
+<native write preview: src/app.ts>
+<native edit preview: src/theme.css>
 • delete: src/legacy.ts -3
 • git commit: 1983fsdf34, a4c12de890
 <assistant answer>
@@ -102,10 +102,12 @@ Choose a mode in `/compact-settings`. The selected mode is fixed for the current
 | Mode | While OMP is working | After a successful answer | Best for |
 | --- | --- | --- | --- |
 | `compact` | All supported actions appear as short lines | The entire compact log remains | Keeping a complete action history without large native cards |
-| `live` — default | The same complete compact log | File changes, Git summary, and statistics remain; temporary actions are removed | Everyday use: you can watch the process while keeping the transcript clean |
+| `live` — default | Consecutive reads and searches in one response group once they finish; other actions stay as short lines | Verified writes and edits show OMP's native previews; Git summary and statistics remain; routine calls are hidden | Following the work without keeping every tool row |
 | `clear` | Ordinary tool lines are hidden | The answer, the line with hashes for created commits, and, if enabled, statistics remain | The quietest possible interface |
 
 A tool the plugin has no rule for gets OMP's own one-line summary in every mode, so a new tool is never hidden without a description. Interactive tools such as `ask` keep their full card. `wait` and `todo` show live state, so in `compact` and `live` the newest call keeps its full card while the agent works; older calls become rows, because their cards would only show a frozen copy. A `/skill:` prompt keeps its card in `compact` and `live` until its run ends, then becomes one row. A `task` row names its agents and stays after the answer. A block you expand, with `Ctrl+O` or its own toggle in Tern, always shows OMP's full card, including a call the plugin hid and tools whose rows used to stay compact when expanded.
+
+Live groups retain up to two targets in their label. A failed or unfinished batch keeps its individual rows. Use `Ctrl+O` to see all the underlying calls.
 
 In `compact` and `live`, an abort or error without a final answer preserves the diagnostic log. In `clear` it does not: the quiet view stays quiet through an interrupted turn, and unfinished work is easier to read back in `compact` or `live`. Restored history (a resumed session, `/tree`, `/branch`) is drawn in the mode selected now. In `clear` its tool rows are hidden except the commit summaries, and so are background-job completion notices.
 

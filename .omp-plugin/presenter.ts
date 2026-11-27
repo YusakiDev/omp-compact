@@ -23,6 +23,7 @@ import {
 	todoReminderView,
 	userExecutionView,
 } from "./leaf-views";
+import type { LiveActivityGroups } from "./live-activity";
 import type { RunModeSnapshot } from "./mode-policy";
 import { nativeText } from "./native-text";
 import {
@@ -44,7 +45,12 @@ import {
 	terminalGitSummaryLine,
 	type CompactToolView,
 } from "./render";
-import type { CallRecord, RunRecord, SessionLedger } from "./session-ledger";
+import {
+	type CallRecord,
+	keepsLiveMutationPreview,
+	type RunRecord,
+	type SessionLedger,
+} from "./session-ledger";
 import type { Theme } from "./theme-types";
 import {
 	displayRoute,
@@ -59,6 +65,7 @@ type MessageBlock = Extract<TranscriptBlock, { type: "message" }>;
 
 export interface PresenterDeps {
 	readonly ledger: SessionLedger;
+	readonly liveActivity: LiveActivityGroups;
 	/**
 	 * Walk the current session branch into the ledger unless it was walked
 	 * already; a no-op before the plugin knows the session.
@@ -365,6 +372,11 @@ export class TranscriptPresenterState {
 		if (decision.kind === "native") return "full";
 		if (decision.kind === "host-compact") return "compact";
 		const run = call.run;
+		if (run.phase === "working") {
+			const label = this.#deps.liveActivity.label(call, this.#deps.nativeView());
+			if (label === null) return "hidden";
+			if (label !== undefined) return compactAnswer([label]);
+		}
 		// omp's card is titled by the tool's label, which is its name.
 		const head = this.#head(block.toolName);
 		// A finished run never shows a call as in flight: an end omp never
@@ -445,6 +457,7 @@ export class TranscriptPresenterState {
 
 	#decide(call: CallRecord, toolName: string): ToolRenderDecision {
 		const run = call.run;
+		if (keepsLiveMutationPreview(call)) return { kind: "native" };
 		// Rows draw against the Git projection only once the run ended.
 		const projection =
 			run.phase === "filtered" ||

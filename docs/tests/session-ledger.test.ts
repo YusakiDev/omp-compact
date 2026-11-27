@@ -8,7 +8,11 @@ function ledgerWith(tools: Record<string, ToolDisplay>) {
 		restoredMode: () => DEFAULT_RUN_MODE,
 		displayPaths: () => ({ cwd: "", enabled: false }),
 	});
-	const run = ledger.beginRun(() => ({ ...DEFAULT_RUN_MODE, tools }));
+	const run = ledger.beginRun(() => ({
+		...DEFAULT_RUN_MODE,
+		mode: "clear",
+		tools,
+	}));
 	ledger.startCall("b1", "bash", { command: "git commit -m change" });
 	ledger.setGit("b1", {
 		version: 1,

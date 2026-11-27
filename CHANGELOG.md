@@ -3,6 +3,12 @@
 Простыми словами — что менялось для человека, который работает в OMP с этим плагином.
 
 ---
+## 3.1.0
+
+- В режиме `live` последовательные чтения и поиски группируются, а подтверждённые записи и правки после ответа показывают встроенные превью OMP.
+- Live mode groups consecutive reads and searches, and keeps OMP's native previews for verified writes and edits after the answer.
+
+---
 ## 3.0.0 — 25 ноября 2026
 
 ### Ломающие изменения

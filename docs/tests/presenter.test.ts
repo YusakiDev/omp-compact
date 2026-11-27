@@ -96,6 +96,59 @@ stockDescribe("presenter", () => {
 		expect(rows(booted)).not.toContain("needle");
 	});
 
+	test("live folds settled reads and searches without grouping across prose", async () => {
+		const booted = await boot("live");
+		await dispatch(booted, { type: "agent_start" });
+		const calls = [
+			{ id: "r1", name: "read", arguments: { path: "/tmp/a.ts" } },
+			{ id: "r2", name: "read", arguments: { path: "/tmp/b.ts" } },
+			{ id: "r3", name: "read", arguments: { path: "/tmp/c.ts" } },
+			{ id: "s1", name: "grep", arguments: { pattern: "lookup" } },
+			{ id: "s2", name: "glob", arguments: { pattern: "**/*.ts" } },
+		];
+		await dispatch(booted, {
+			type: "message_end",
+			message: {
+				...assistant("", "toolUse"),
+				content: [
+					...calls.slice(0, 2).map((call) => ({ type: "toolCall", ...call })),
+					{ type: "text", text: "Checking another path" },
+					...calls.slice(2).map((call) => ({ type: "toolCall", ...call })),
+				],
+			},
+		});
+		const group = booted.transcript.presentReadGroup();
+		const result = { content: [{ type: "text", text: "file body" }] };
+		for (const call of calls.slice(0, 3)) {
+			group.updateArgs(call.arguments, call.id);
+			await dispatch(booted, {
+				type: "tool_execution_start",
+				toolCallId: call.id,
+				toolName: call.name,
+				args: call.arguments,
+			});
+			await dispatch(booted, {
+				type: "tool_execution_end",
+				toolCallId: call.id,
+				toolName: call.name,
+				result,
+				isError: false,
+			});
+			group.updateResult(result, false, call.id);
+		}
+		for (const call of calls.slice(3))
+			await runTool(booted, call.id, call.name, call.arguments);
+
+		expect(rows(booted)).toMatch(/Read 2 files.*a\.ts, b\.ts/i);
+		expect(rows(booted)).toMatch(/read c\.ts/i);
+		expect(rows(booted)).toMatch(/2 searches.*lookup.*\*\/\*\.ts/i);
+		booted.transcript.setExpanded(true);
+		expect(rows(booted)).toContain("/tmp/b.ts");
+		booted.transcript.setExpanded(false);
+		await answer(booted);
+		expect(rows(booted)).not.toMatch(/a\.ts|b\.ts|c\.ts|lookup/);
+	});
+
 	test("compact keeps the rows; clear never shows them", async () => {
 		const compact = await boot("compact");
 		await dispatch(compact, { type: "agent_start" });
